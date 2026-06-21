@@ -1,0 +1,186 @@
+--[[
+    █▀▀▄ ▄▀▀▄ █▀▀▄ █  █ █▄  █ █▀▀▀ ▄▀▀▀ ▄▀▀▀   ▀█▀ █
+    █  █ █▄▄█ █▄▄▀ █▄▄▀ █ █ █ █▀▀  ▀▀▄█ ▀▀▄█    █  ▄
+    ▀▀▀  █  ▀ █  █ █  █ █  ▀█ █▄▄▄ ▄▀▀  ▄▀▀    ▄█▄ █
+    
+    Game: Grow a Garden 2
+    Description: Auto-Plant, Auto-Shop, and Auto-Pets
+--]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
+local VirtualUser = game:GetService("VirtualUser")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- ==========================================
+-- REMOTE EVENT CONFIGURATION
+-- (Adjust these if the game updates its Remotes)
+-- ==========================================
+local Remotes = {
+    Plant = ReplicatedStorage:FindFirstChild("PlantSeed") or ReplicatedStorage:FindFirstChild("Plant") or ReplicatedStorage:FindFirstChild("RemoteEvent"),
+    BuyShop = ReplicatedStorage:FindFirstChild("BuyItem") or ReplicatedStorage:FindFirstChild("ShopBuy"),
+    BuyPet = ReplicatedStorage:FindFirstChild("BuyPet") or ReplicatedStorage:FindFirstChild("PetShop")
+}
+
+-- Toggles
+local _G = _G or {}
+_G.AutoPlant = false
+_G.AutoBuyShop = false
+_G.AutoBuyPet = false
+
+-- Anti-AFK to prevent getting kicked while farming
+LocalPlayer.Idled:Connect(function()
+    VirtualUser:CaptureController()
+    VirtualUser:ClickButton2(Vector2.new(0, 0))
+end)
+
+-- ==========================================
+-- GUI CREATION (DARKNESS X)
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "DARKNESS_X_HUB"
+ScreenGui.ResetOnSpawn = false
+
+-- Secure parenting for executors
+local success, err = pcall(function()
+    ScreenGui.Parent = CoreGui
+end)
+if not success then
+    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- Main Frame
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 250, 0, 300)
+MainFrame.Position = UDim2.new(0.5, -125, 0.4, -150)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+-- Corner rounding
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = MainFrame
+
+-- Title Bar
+local Title = Instance.new("TextLabel")
+Title.Name = "Title"
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+Title.Text = "DARKNESS X"
+Title.TextColor3 = Color3.fromRGB(255, 0, 0) -- Neon Red
+Title.TextSize = 20
+Title.Font = Enum.Font.GothamBold
+Title.Parent = MainFrame
+
+local TitleCorner = Instance.new("UICorner")
+TitleCorner.CornerRadius = UDim.new(0, 8)
+TitleCorner.Parent = Title
+
+-- Function to create stylized toggle buttons
+local function CreateToggle(name, text, position, globalToggle)
+    local Button = Instance.new("TextButton")
+    Button.Name = name
+    Button.Size = UDim2.new(0, 210, 0, 40)
+    Button.Position = position
+    Button.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    Button.Text = text .. ": OFF"
+    Button.TextColor3 = Color3.fromRGB(200, 200, 200)
+    Button.Font = Enum.Font.Gotham
+    Button.TextSize = 14
+    Button.Parent = MainFrame
+
+    local BtnCorner = Instance.new("UICorner")
+    BtnCorner.CornerRadius = UDim.new(0, 6)
+    BtnCorner.Parent = Button
+
+    Button.MouseButton1Click:Connect(function()
+        _G[globalToggle] = not _G[globalToggle]
+        if _G[globalToggle] then
+            Button.BackgroundColor3 = Color3.fromRGB(40, 80, 40)
+            Button.Text = text .. ": ON"
+            Button.TextColor3 = Color3.fromRGB(255, 255, 255)
+        else
+            Button.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+            Button.Text = text .. ": OFF"
+            Button.TextColor3 = Color3.fromRGB(200, 200, 200)
+        end
+    end)
+end
+
+-- Render Buttons
+CreateToggle("PlantToggle", "Auto Plant", UDim2.new(0, 20, 0, 60), "AutoPlant")
+CreateToggle("ShopToggle", "Auto Buy Shop", UDim2.new(0, 20, 0, 120), "AutoBuyShop")
+CreateToggle("PetToggle", "Auto Buy Pets", UDim2.new(0, 20, 0, 180), "AutoBuyPet")
+
+-- Close Button
+local CloseButton = Instance.new("TextButton")
+CloseButton.Name = "CloseButton"
+CloseButton.Size = UDim2.new(0, 210, 0, 35)
+CloseButton.Position = UDim2.new(0, 20, 0, 245)
+CloseButton.BackgroundColor3 = Color3.fromRGB(80, 30, 30)
+CloseButton.Text = "Minimize / Close"
+CloseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseButton.Font = Enum.Font.GothamBold
+CloseButton.TextSize = 12
+CloseButton.Parent = MainFrame
+
+local CloseCorner = Instance.new("UICorner")
+CloseCorner.CornerRadius = UDim.new(0, 6)
+CloseCorner.Parent = CloseButton
+
+CloseButton.MouseButton1Click:Connect(function()
+    ScreenGui:Destroy()
+end)
+
+-- ==========================================
+-- AUTOMATION LOOPS
+-- ==========================================
+
+-- Auto Plant Loop
+task.spawn(function()
+    while task.wait(1) do
+        if _G.AutoPlant then
+            pcall(function()
+                -- Fires the plant trigger. 
+                -- Adjust arguments (like seed type or plot number) if the game requires them.
+                if Remotes.Plant then
+                    Remotes.Plant:FireServer("DefaultSeed", 1) 
+                end
+            end)
+        end
+    end
+end)
+
+-- Auto Buy Shop Loop
+task.spawn(function()
+    while task.wait(2) do
+        if _G.AutoBuyShop then
+            pcall(function()
+                -- Attempts to auto-buy standard progression items
+                if Remotes.BuyShop then
+                    Remotes.BuyShop:FireServer("Upgrade")
+                end
+            end)
+        end
+    end
+end)
+
+-- Auto Buy Pets Loop
+task.spawn(function()
+    while task.wait(3) do
+        if _G.AutoBuyPet then
+            pcall(function()
+                -- Fires pet buying remote. "BasicEgg" is a standard placeholder.
+                if Remotes.BuyPet then
+                    Remotes.BuyPet:FireServer("BasicEgg")
+                end
+            end)
+        end
+    end
+end)
